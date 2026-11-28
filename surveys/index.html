@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Survey Progress | Heritage 3D Lab</title>
+<meta name="description" content="Live, read-only view of the Heritage 3D Lab's building damage surveys after the St. Louis tornado and the Montpelier and Marshall floods.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root {
+    --blue: hsl(200, 65%, 45%);
+    --text: hsl(210, 25%, 15%);
+    --text-2: hsl(210, 15%, 35%);
+    --text-3: hsl(210, 10%, 55%);
+    --bg: hsl(210, 20%, 98%);
+    --card: #fff;
+    --rule: hsl(210, 20%, 90%);
+    --d0: #f3e3c3; --d1: #f2b880; --d2: #e07b4a; --d3: #b8432a; --d4: #6e1f14; --du: #8e7cc3; --dn: #9aa3ad;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; line-height: 1.55; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-family: 'Outfit', 'Inter', sans-serif; font-size: clamp(1.8rem, 4vw, 2.4rem); margin: 0 0 8px; text-wrap: balance; }
+  .lede { color: var(--text-2); max-width: 62ch; margin: 0 0 6px; }
+  .asof { color: var(--text-3); font-size: .875rem; margin: 0 0 28px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 28px; }
+  .tile { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .tile[aria-pressed="true"] { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue) inset; }
+  .tile:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .tile-name { font-family: 'Outfit', sans-serif; font-weight: 600; font-size: 1.1rem; }
+  .tile-where { color: var(--text-3); font-size: .85rem; }
+  .tile-num { font-family: 'Outfit', sans-serif; font-size: 2rem; font-weight: 700; color: var(--blue); line-height: 1.1; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .tile-num small { font-size: 1rem; color: var(--text-3); font-weight: 500; }
+  .tile-sub { color: var(--text-2); font-size: .85rem; }
+  .meter { height: 6px; background: var(--rule); border-radius: 3px; overflow: hidden; margin-top: 10px; }
+  .meter span { display: block; height: 100%; background: var(--blue); }
+  .mapwrap { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; position: relative; }
+  #map { height: 480px; }
+  .legend { position: absolute; bottom: 12px; left: 12px; z-index: 800; background: rgba(255,255,255,.95); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; font-size: .78rem; color: var(--text-2); }
+  .legend div { display: flex; align-items: center; gap: 6px; }
+  .legend i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.25); }
+  .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 28px; }
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 16px 18px; }
+  .card h2 { font-family: 'Outfit', sans-serif; font-size: 1rem; margin: 0 0 10px; font-weight: 600; }
+  .row { display: grid; grid-template-columns: 150px 1fr 36px; gap: 8px; align-items: center; height: 24px; font-size: .85rem; }
+  .row .l { color: var(--text-2); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .t { height: 10px; background: var(--rule); border-radius: 0 3px 3px 0; overflow: hidden; }
+  .row .f { height: 100%; }
+  .row .v { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: .8rem; }
+  .note { color: var(--text-3); font-size: .85rem; margin-top: 24px; max-width: 70ch; }
+  .err { background: #fff4ec; border: 1px solid #f2b880; border-radius: 12px; padding: 14px 16px; margin-bottom: 20px; }
+  .pop b { display: block; margin-bottom: 4px; }
+  .pop span { color: var(--text-3); display: inline-block; min-width: 92px; }
+  @media (max-width: 760px) {
+    .tiles, .charts { grid-template-columns: 1fr; }
+    #map { height: 360px; }
+    .row { grid-template-columns: 100px 1fr 36px; }
+  }
+</style>
+</head>
+<body>
+<!-- Lab website navbar and footer for the public portfolio page (copied from heritage3d-lab styles.css/index.html; keep in step with the site) -->
+<style>
+  :root {
+    --site-blue: hsl(200, 65%, 45%);
+    --site-text: hsl(210, 25%, 15%);
+    --site-text-2: hsl(210, 15%, 35%);
+    --site-gradient: linear-gradient(135deg, hsl(200, 65%, 45%) 0%, hsl(185, 55%, 50%) 100%);
+  }
+  body { padding-top: 88px; }
+    .navbar { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); }
+  .nav-container { max-width: 1400px; margin: 0 auto; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+  .nav-logo { display: flex; align-items: center; gap: 0.75rem; font-family: 'Outfit', 'Inter', sans-serif; font-weight: 700; font-size: 1.25rem; color: var(--site-blue); text-decoration: none; }
+  .logo-img { height: 40px; width: auto; object-fit: contain; }
+  .nav-menu { display: flex; list-style: none; gap: 2rem; align-items: center; margin: 0; padding: 0; }
+  .nav-link { font-family: 'Inter', sans-serif; font-weight: 500; color: var(--site-text); padding: 0.5rem 1rem; border-radius: 8px; position: relative; text-decoration: none; transition: color 0.3s ease; }
+  .nav-link::after { content: ''; position: absolute; bottom: 0; left: 50%; transform: translateX(-50%) scaleX(0); width: 80%; height: 2px; background: var(--site-gradient); transition: transform 0.3s ease; }
+  .nav-link:hover, .nav-link[aria-current="page"] { color: var(--site-blue); }
+  .nav-link:hover::after, .nav-link[aria-current="page"]::after { transform: translateX(-50%) scaleX(1); }
+  .hamburger { display: none; flex-direction: column; gap: 4px; cursor: pointer; padding: 0.5rem; background: none; border: 0; }
+  .hamburger span { width: 25px; height: 3px; background: var(--site-text); border-radius: 2px; transition: 0.3s ease; }
+  .site-footer { margin-top: 24px; padding-block: 32px 24px; border-top: 1px solid rgba(0, 0, 0, 0.06); font-family: 'Inter', sans-serif; color: var(--site-text); }
+  .footer-content { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 2rem; margin-bottom: 1.5rem; }
+  .footer-logo { display: flex; flex-direction: column; gap: 0.75rem; }
+  .footer-logo-img { height: 60px; width: auto; object-fit: contain; }
+  .footer-tagline { font-family: 'Outfit', sans-serif; font-size: 1.125rem; opacity: 0.8; margin: 0; }
+  .footer-links { display: flex; gap: 2rem; flex-wrap: wrap; }
+  .footer-links a { color: var(--site-text-2); text-decoration: none; }
+  .footer-links a:hover { color: hsl(185, 55%, 40%); }
+  .footer-bottom { text-align: center; opacity: 0.7; font-size: 0.9rem; }
+  .nav-link:focus-visible, .footer-links a:focus-visible, .hamburger:focus-visible { outline: 2px solid var(--site-blue); outline-offset: 2px; }
+  @media (max-width: 968px) {
+    .nav-menu { position: fixed; top: 72px; right: -100%; flex-direction: column; background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px); width: 100%; max-width: 300px; padding: 2rem; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.16); border-radius: 12px 0 0 12px; transition: right 0.3s ease; align-items: flex-start; }
+    .nav-menu.active { right: 0; }
+    .hamburger { display: flex; }
+    .hamburger.active span:nth-child(1) { transform: rotate(45deg) translate(5px, 5px); }
+    .hamburger.active span:nth-child(2) { opacity: 0; }
+    .hamburger.active span:nth-child(3) { transform: rotate(-45deg) translate(7px, -6px); }
+  }
+  @media (max-width: 480px) { .nav-container { padding: 1rem; } .logo-text { font-size: 1rem; } }
+</style>
+<nav class="navbar" id="navbar">
+  <div class="nav-container">
+    <a class="nav-logo" href="../">
+      <img src="../logo.png" alt="Heritage 3D Lab Logo" class="logo-img">
+      <span class="logo-text">Heritage 3D Lab</span>
+    </a>
+    <ul class="nav-menu" id="navMenu">
+      <li><a href="../#home" class="nav-link">Home</a></li>
+      <li><a href="../#about" class="nav-link">About</a></li>
+      <li><a href="../#research" class="nav-link">Research</a></li>
+      <li><a href="../#people" class="nav-link">People</a></li>
+      <li><a href="../#publications" class="nav-link">Publications</a></li>
+      <li><a href="../portfolio/" class="nav-link">Portfolio</a></li>
+      <li><a href="../#teaching" class="nav-link">Teaching</a></li>
+      <li><a href="../#contact" class="nav-link">Contact</a></li>
+    </ul>
+    <button class="hamburger" id="hamburger" aria-label="Menu" aria-controls="navMenu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</nav>
+<script>
+  (() => {
+    const b = document.getElementById("hamburger"), m = document.getElementById("navMenu");
+    b.addEventListener("click", () => {
+      const open = m.classList.toggle("active");
+      b.classList.toggle("active", open);
+      b.setAttribute("aria-expanded", String(open));
+    });
+  })();
+</script>
+<main>
+  <h1>Building Damage Survey Progress</h1>
+  <p class="lede">Our students are documenting buildings after three recent disasters, the 2025 St. Louis tornado, the 2023 Montpelier flood and the 2024 Hurricane Helene flood in Marshall, North Carolina. This page reads the survey workbooks as students fill them in, so the counts and map change as the work goes on.</p>
+  <p class="asof" id="asof">Loading the latest numbers…</p>
+  <div id="err"></div>
+  <div class="tiles" id="tiles" role="group" aria-label="Choose a site"></div>
+  <div class="mapwrap">
+    <div id="map" role="region" aria-label="Map of surveyed buildings"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="charts" id="charts"></div>
+  <p class="note">A building counts as finished once its overall damage status is recorded. Locations and building details come from public records and street-level imagery and are still being checked, so treat individual entries as provisional.</p>
+</main>
+<script>
+(() => {
+  const API = "https://becca-mcp.tail3a44c1.ts.net/recon/api/public/summary";
+  const SITES = [
+    { key: "stlouis", name: "St. Louis tornado", where: "St. Louis, MO, May 2025" },
+    { key: "montpelier", name: "Montpelier flood", where: "Montpelier, VT, July 2023" },
+    { key: "marshall", name: "Marshall flood", where: "Marshall, NC, Sept 2024" },
+  ];
+  const LEVELS = [
+    ["undamaged", "No visible damage", "--d0"], ["minor", "Minor", "--d1"], ["moderate", "Moderate", "--d2"],
+    ["severe", "Severe", "--d3"], ["destroyed", "Destroyed", "--d4"], ["unknown", "Couldn't tell", "--du"],
+    ["pending", "Not yet assessed", "--dn"],
+  ];
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const esc = s => { const d = document.createElement("span"); d.textContent = s == null ? "" : String(s); return d.innerHTML; };
+  const NAMES = { masonry_un: "unreinforced masonry", masonary_un: "unreinforced masonry", masonry_rf: "reinforced masonry",
+    rf_masonry: "reinforced masonry", wood_frame: "wood frame", wooden_light_frame: "light wood frame", rf_concrete: "reinforced concrete",
+    steel_frame: "steel frame", not_in_use: "not in use", ot: "other", un: "unknown" };
+  const pretty = s => { const k = String(s || "").trim().toLowerCase().replace(/\s+/g, "_"); return NAMES[k] || k.replace(/_/g, " "); };
+  function level(ds) {
+    const s = String(ds || "").toLowerCase().replace(/_damage$/, "").trim();
+    if (!s) return "pending";
+    if (s === "unknown" || s === "un") return "unknown";
+    if (s === "major") return "severe";
+    return LEVELS.some(l => l[0] === s) ? s : "pending";
+  }
+
+  document.getElementById("legend").innerHTML = LEVELS.map(([k, label, v]) =>
+    `<div><i style="background:${k === "pending" ? "transparent" : css(v)};${k === "pending" ? "border:1.5px solid " + css(v) : ""}"></i>${label}</div>`).join("");
+
+  const map = L.map("map", { scrollWheelZoom: false });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }).addTo(map);
+  map.setView([39, -84], 5);
+  let layer = null, DATA = null;
+
+  function show(key) {
+    document.querySelectorAll(".tile").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.key === key)));
+    const pts = (DATA.sites[key] || {}).points || [];
+    if (layer) layer.remove();
+    layer = L.layerGroup().addTo(map);
+    const b = [];
+    pts.forEach(p => {
+      const lv = level(p.ds), c = css(LEVELS.find(l => l[0] === lv)[2]);
+      L.circleMarker([p.la, p.lo], { radius: 6, weight: 1.2, color: lv === "pending" ? c : "rgba(0,0,0,.45)",
+        fillColor: c, fillOpacity: lv === "pending" ? 0 : .9 })
+        .bindPopup(`<div class="pop"><b>${esc(p.a || "Address not recorded")}</b>` +
+          (p.yr ? `<div><span>Year built</span>${esc(p.yr)}</div>` : "") +
+          (p.st ? `<div><span>Stories</span>${esc(p.st)}</div>` : "") +
+          (p.oc ? `<div><span>Use</span>${esc(pretty(p.oc))}</div>` : "") +
+          (p.ct ? `<div><span>Construction</span>${esc(pretty(p.ct))}</div>` : "") +
+          `<div><span>Damage</span>${esc(LEVELS.find(l => l[0] === lv)[1])}</div></div>`)
+        .addTo(layer);
+      b.push([p.la, p.lo]);
+    });
+    // zoom to the main cluster so a few far-off points don't zoom the map out
+    const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+    if (b.length) {
+      const mla = med(b.map(x => x[0])), mlo = med(b.map(x => x[1]));
+      const near = b.filter(x => Math.abs(x[0] - mla) < 0.03 && Math.abs(x[1] - mlo) < 0.04);
+      map.fitBounds(near.length ? near : b, { padding: [24, 24], maxZoom: 16 });
+    }
+    charts(pts);
+  }
+
+  function chart(title, counts, colorOf) {
+    const rows = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const mx = rows.length ? rows[0][1] : 1;
+    return `<div class="card"><h2>${title}</h2>` + rows.map(([k, v]) =>
+      `<div class="row"><div class="l">${esc(k)}</div><div class="t"><div class="f" style="width:${(v / mx * 100).toFixed(1)}%;background:${colorOf(k)}"></div></div><div class="v">${v}</div></div>`).join("") + "</div>";
+  }
+  function charts(pts) {
+    const dmg = {}, use = {}, con = {};
+    pts.forEach(p => {
+      const lv = LEVELS.find(l => l[0] === level(p.ds))[1];
+      dmg[lv] = (dmg[lv] || 0) + 1;
+      const u = pretty(p.oc || "not recorded").toLowerCase(); use[u] = (use[u] || 0) + 1;
+      const c = pretty(p.ct || "not recorded").toLowerCase(); con[c] = (con[c] || 0) + 1;
+    });
+    const dcol = k => css(LEVELS.find(l => l[1] === k)[2]);
+    document.getElementById("charts").innerHTML =
+      chart("Damage", dmg, dcol) + chart("Building use", use, () => css("--blue")) +
+      chart("Construction", con, () => css("--blue"));
+  }
+
+  fetch(API, { cache: "no-store" }).then(r => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(d => {
+    DATA = d;
+    document.getElementById("asof").textContent = "Updated " + new Date(d.built).toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + ". Refreshes every few minutes.";
+    document.getElementById("tiles").innerHTML = SITES.map(s => {
+      const v = d.sites[s.key] || { total: 0, done: 0, nstudents: 0 };
+      const pct = v.total ? Math.round(100 * v.done / v.total) : 0;
+      return `<button type="button" class="tile" data-key="${s.key}" aria-pressed="false">
+        <div class="tile-name">${s.name}</div><div class="tile-where">${s.where}</div>
+        <div class="tile-num">${v.done}<small> of ${v.total} buildings</small></div>
+        <div class="tile-sub">finished by ${v.nstudents} students</div>
+        <div class="meter" aria-hidden="true"><span style="width:${pct}%"></span></div></button>`;
+    }).join("");
+    document.querySelectorAll(".tile").forEach(t => t.addEventListener("click", () => show(t.dataset.key)));
+    show("stlouis");
+  }).catch(e => {
+    console.error("Survey data did not load:", e);
+    document.getElementById("asof").textContent = "";
+    document.getElementById("err").innerHTML = '<div class="err">The live survey data is not available right now (' + esc(e.message) + '). Please try again later.</div>';
+  });
+})();
+</script>
+</body>
+</html>
