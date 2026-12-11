@@ -904,6 +904,25 @@ img {
     color: var(--text-inverse);
 }
 
+/* Single-person row (e.g. one postdoc): centered like the director card, white background */
+.featured-card {
+    text-align: center;
+    max-width: 800px;
+    margin: 0 auto var(--spacing-xl);
+}
+
+.featured-card .person-photo {
+    width: 200px;
+    height: 200px;
+    object-fit: cover;
+    margin: 0 auto var(--spacing-md);
+    display: block;
+}
+
+.featured-card .person-links {
+    justify-content: center;
+}
+
 .person-content h3,
 .person-content h4 {
     margin-bottom: var(--spacing-xs);
